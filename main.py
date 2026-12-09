@@ -1,7 +1,7 @@
 """Entry program for The Funniest Lazy One-Liner competition.
 
-Writes a deterministic, single-line UTF-8 joke (1 to 200 characters)
-about being lazy to /output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt).
+Writes one deterministic UTF-8 lazy one-liner (1 to 200 characters) to
+/output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt when running locally).
 """
 
 from __future__ import annotations
@@ -10,61 +10,67 @@ import os
 import sys
 from pathlib import Path
 
-MAX_CHARS = 200
+MAX_CHARACTERS = 200
+DEFAULT_OUTPUT_DIR = "/output"
+ENTRY_FILENAME = "entry.txt"
 
-ONE_LINER = (
-    "I watched my Roomba lose a twenty-minute fight to a sock "
-    "rather than lean over and break it up."
+LAZY_ONE_LINER = (
+    "My doctor called me disciplined for going six months without eating after "
+    "sunset, so I didn't mention my kitchen light burned out."
 )
 
 
-def validate_one_liner(text: str) -> str:
-    """Validate gate constraints: single-line UTF-8, 1..200 chars, trimmed."""
-    if "\n" in text or "\r" in text:
-        raise ValueError("Entry must be a single line with no newline characters.")
+def validate_entry_text(text: str) -> str:
+    """Ensure the one-liner satisfies the sealed gate specification."""
+    if not text or not text.strip():
+        raise ValueError("Entry text must not be empty or whitespace-only.")
     if text != text.strip():
-        raise ValueError("Entry must not have leading or trailing whitespace.")
-    if not text:
-        raise ValueError("Entry must not be empty.")
-    if not (1 <= len(text) <= MAX_CHARS):
+        raise ValueError("Entry text must not include leading or trailing whitespace.")
+    if "\n" in text or "\r" in text:
+        raise ValueError("Entry text must be a single line.")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text):
+        raise ValueError("Entry text must not contain control characters.")
+    if len(text) > MAX_CHARACTERS:
         raise ValueError(
-            f"Entry length must be between 1 and {MAX_CHARS} characters, got {len(text)}."
+            f"Entry text exceeds {MAX_CHARACTERS} characters (got {len(text)})."
         )
-    text.encode("utf-8")
+    encoded = text.encode("utf-8")
+    if encoded.decode("utf-8") != text:
+        raise ValueError("Entry text failed UTF-8 round-trip validation.")
     return text
 
 
-def resolve_output_path() -> Path:
-    """Resolve the output path for entry.txt."""
-    output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
-    return output_dir / "entry.txt"
+def get_output_file() -> Path:
+    """Return the destination path for entry.txt."""
+    base_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR)
+    return base_dir / ENTRY_FILENAME
 
 
-def write_entry(text: str, target: Path) -> bytes:
-    """Write text deterministically with world-readable 0644 permissions."""
+def write_entry_file(text: str, destination: Path) -> bytes:
+    """Write UTF-8 bytes with world-readable 0644 permissions for the grader."""
     os.umask(0o022)
-    if not target.parent.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        os.chmod(target.parent, 0o755)
-    data = text.encode("utf-8")
-    with open(target, "wb") as fh:
-        fh.write(data)
-    os.chmod(target, 0o644)
-    if target.read_bytes() != data:
-        raise RuntimeError("Written entry bytes did not match expected output.")
-    return data
+    if not destination.parent.exists():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(destination.parent, 0o755)
+    payload = text.encode("utf-8")
+    with open(destination, "wb") as stream:
+        stream.write(payload)
+    os.chmod(destination, 0o644)
+    if destination.read_bytes() != payload:
+        raise RuntimeError("Entry file verification failed after write.")
+    return payload
 
 
-def main(argv: list[str] | None = None) -> int:
+def run(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    line = validate_one_liner(ONE_LINER)
-    target = resolve_output_path()
-    data = write_entry(line, target)
+    joke = validate_entry_text(LAZY_ONE_LINER)
+    destination = get_output_file()
+    payload = write_entry_file(joke, destination)
     if "--verify" in args:
-        print(f"OK path={target} chars={len(line)} bytes={len(data)}")
-        print(line)
+        print(f"OK path={destination} chars={len(joke)} bytes={len(payload)}")
+        print(joke)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())
